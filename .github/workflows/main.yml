@@ -14,12 +14,12 @@ env:
 jobs:
   checks:
     name: Python ${{ matrix.python }} - ${{ matrix.task.name }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.11']
+        python: ['3.11.9']
         task:
         - name: Test
           run: |
@@ -27,31 +27,29 @@ jobs:
             pytest -v --color=yes -m "not nonci" tests/
 
         include:
-        - python: '3.11'
+        - python: '3.11.9'
           task:
             name: Lint
             run: ruff check .
-
           # Removing mypy for now, as it isn't handling async things correctly and crashing
           # - python: "3.11"
           #   task:
           #     name: Type check
           #     run: mypy .
 
-        - python: '3.11'
+        - python: '3.11.9'
           task:
             name: Build
             run: |
               python -m build
 
-        - python: '3.11'
+        - python: '3.11.9'
           task:
             name: Style
             run: |
               isort --check .
               black --check .
-
-        - python: '3.11'
+        - python: '3.11.9'
           task:
             name: Docs
             run: |
@@ -59,7 +57,7 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Install system dependencies
       run: |
@@ -72,14 +70,23 @@ jobs:
         python-version: ${{ matrix.python }}
         cache-prefix: ${{ env.CACHE_PREFIX }}
 
+    # Reinstall the CI quality tools at fixed versions after restoring the
+    # virtualenv cache, so cached and fresh environments use the same tools.
+    - name: Pin CI lint and formatting tools
+      if: matrix.task.name == 'Lint' || matrix.task.name == 'Style'
+      run: |
+        . .venv/bin/activate
+        python -m pip install --no-deps --force-reinstall \
+          ruff==0.11.13 \
+          black==25.1.0 \
+          isort==6.0.1
+
     - name: Restore mypy cache
       if: matrix.task.name == 'Type check'
-      uses: actions/cache@v3
+      uses: actions/cache@v4
       with:
         path: .mypy_cache
-        key: mypy-${{ env.CACHE_PREFIX }}-${{ runner.os }}-${{ matrix.python 
-          }}-${{ hashFiles('*requirements.txt') }}-${{ github.ref }}-${{ 
-          github.sha }}
+        key: mypy-${{ env.CACHE_PREFIX }}-${{ runner.os }}-${{ matrix.python }}-${{ hashFiles('*requirements.txt') }}-${{ github.ref }}-${{ github.sha }}
         restore-keys: |
           mypy-${{ env.CACHE_PREFIX }}-${{ runner.os }}-${{ matrix.python }}-${{ hashFiles('*requirements.txt') }}-${{ github.ref }}
           mypy-${{ env.CACHE_PREFIX }}-${{ runner.os }}-${{ matrix.python }}-${{ hashFiles('*requirements.txt') }}
